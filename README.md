@@ -47,7 +47,7 @@ La fonction `create_env` est actuellement définie une première fois pour la pr
 
 Les versions installées sur la machine de développement sont renseignées dans `requirements.txt`. Une installation sur les machines des autres membres reste à vérifier. La bibliothèque d’entraînement de SAC n’est pas encore ajoutée.
 
-## 3. Contraintes imposées par le sujet
+## 3. Configuration
 
 | Paramètre | Valeur |
 | --- | --- |
@@ -58,9 +58,7 @@ Les versions installées sur la machine de développement sont renseignées dans
 | `trading_fees` | `0.1 / 100`, soit 0,1 % par transaction |
 | `borrow_interest_rate` | `0.02 / 100 / 24`, soit 0,02 % par jour rapporté à une heure |
 
-Le développement commence sur l’or. Le notebook de l’enseignant demande également de calculer la **moyenne des valeurs finales sur l’ensemble des jeux de données** : cette évaluation multi-données reste à préparer pour le rendu.
-
-Les features, la récompense, les actions autorisées, les algorithmes et leurs hyperparamètres peuvent être adaptés conformément au sujet.
+Nous commençons sur l’or. L’évaluation sur les autres actifs reste à faire.
 
 ## 4. Données de l’or et découpage
 
@@ -205,21 +203,7 @@ C’est un candidat adapté à l’espace d’actions, pas une preuve de perform
 - [ ] Préparer l’évaluation sur tous les jeux de données et leur score moyen.
 - [ ] Finaliser le rapport WandB public et l’archive de rendu.
 
-Le README sera mis à jour avec les nouvelles étapes, les choix et les résultats effectivement obtenus. Un résultat n’est présenté comme mesuré qu’après exécution et vérification.
-
-## 12. Collaboration et rendu
-
-Chaque membre travaille de préférence sur une branche dédiée, en évitant les modifications simultanées du même notebook. Relire les changements avant leur intégration et retirer les clés, données sensibles et fichiers temporaires des ajouts Git.
-
-**Point à traiter :** les neuf fichiers `.pkl` sont actuellement suivis par Git et le `.gitignore` actuel ne les exclut pas. Ce README ne modifie ni cet état ni l’historique. Pour le rendu, les données doivent être exclues du ZIP ; une exclusion future dans `.gitignore` ne retirerait pas automatiquement les fichiers déjà suivis.
-
-Le sujet demande un travail par groupe de 3 ou 4 et un ZIP contenant le code source ainsi qu’un fichier Markdown ou texte avec le meilleur score et le lien du rapport WandB public. Le rapport doit comparer les expériences et expliquer les choix. Ne pas inclure les données, `.git`, les fichiers `.wandb` ou les environnements virtuels dans le ZIP.
-
-Le dépôt de travail est privé. Le rapport final devra être public conformément au sujet. Les sources externes utilisées doivent être citées.
-
-## 13. Limites et sources
-
-Projet pédagogique sur données historiques : les résultats ne valident pas une stratégie de trading réelle. Les performances passées ne garantissent pas le futur ; surapprentissage, changement de régime et absence de réaction du marché à l’agent limitent les conclusions.
+## 12. Sources
 
 Sources de référence :
 
