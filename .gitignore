@@ -1,0 +1,23 @@
+# Environnements et caches
+.venv/
+venv/
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
+
+# Identifiants privés
+.env
+.env.*
+.netrc
+
+# Expériences et modèles
+wandb/
+.wandb/
+runs/
+logs/
+models/
+checkpoints/
+outputs/
+*.pt
+*.pth
+*.zip
