@@ -4,7 +4,7 @@ Projet du module Reinforcement Learning de CPE Lyon, à partir du sujet et du no
 
 Nous construisons un agent qui choisit la proportion d’or et de monnaie dans un portefeuille simulé. L’objectif est de maximiser la valeur finale du portefeuille, en tenant compte des frais.
 
-**État actuel :** données préparées, 11 features construites, environnement vérifié, connexion WandB fonctionnelle et deux stratégies de référence évaluées sur la validation. SAC est choisi comme premier candidat, mais aucun entraînement RL n’a encore été réalisé.
+**État actuel :** données préparées, 11 features construites, environnement vérifié, connexion WandB fonctionnelle et deux stratégies de référence évaluées sur la validation. Le premier SAC, entraîné pendant 50 000 transitions, obtient 952,54 sur la validation (-4,75 %), derrière les deux références.
 
 Dernière mise à jour : **4 décembre 2026**.
 
@@ -43,9 +43,9 @@ Dans VS Code :
 4. Se connecter à WandB avec son propre compte.
 5. Exécuter les cellules dans l’ordre ; les cellules contenant `wandb.init()` créent de nouveaux runs lorsqu’elles sont relancées.
 
-La fonction `create_env` est actuellement définie une première fois pour la prise en main, puis redéfinie après la définition explicite de la récompense. Pour les prochaines expériences, exécuter cette dernière définition et créer un nouvel environnement.
+La récompense et la configuration sont définies avant `create_env`. La fonction est définie une seule fois, puis utilisée pour vérifier l’environnement et exécuter les références.
 
-Les versions installées sur la machine de développement sont renseignées dans `requirements.txt`. Une installation sur les machines des autres membres reste à vérifier. La bibliothèque d’entraînement de SAC n’est pas encore ajoutée.
+Les versions installées sur la machine de développement sont renseignées dans `requirements.txt`. Une installation sur les machines des autres membres reste à vérifier. Stable-Baselines3 2.9.2 et PyTorch 2.15.0 sont installés et ajoutés aux dépendances.
 
 ## 3. Configuration
 
@@ -69,8 +69,8 @@ Vérifications enregistrées dans le notebook :
 - 11 532 lignes et 6 colonnes avant les features.
 - Période : du 21 novembre 2023 à 13 h au 21 novembre 2025 à 13 h, selon les dates du fichier, sans hypothèse supplémentaire sur leur fuseau horaire.
 - Dates triées, aucune date dupliquée et aucune valeur manquante dans les colonnes affichées.
-- Présence de volumes nuls ; le volume n’est pas utilisé dans les features actuelles.
-- La continuité de toutes les heures n’a pas été vérifiée. Une fenêtre de 24 bougies ne représente pas nécessairement 24 heures calendaires.
+- 406 bougies ont un volume nul ; le volume n’est pas utilisé dans les features actuelles.
+- 518 intervalles entre deux bougies successives ont un pas différent d’une heure. Ils peuvent notamment correspondre aux interruptions de cotation ; une fenêtre de 24 bougies ne représente pas nécessairement 24 heures calendaires.
 
 Nous gardons l’ordre chronologique. Les proportions sont calculées sur le nombre de lignes, sans mélange aléatoire.
 
@@ -158,7 +158,7 @@ Runs déjà réalisés :
 - `baseline-cash-validation` : référence tout en monnaie.
 - `baseline-buy_and_hold-validation` : référence acheter et conserver.
 
-Les références enregistrent la configuration de l’environnement, l’actif, la stratégie, la période, la valeur finale et le rendement. Pour SAC, nous ajouterons les hyperparamètres, les features, la récompense, les graines aléatoires et les métriques utiles. Ce suivi d’entraînement reste à implémenter.
+Les références enregistrent la configuration de l’environnement, l’actif, la stratégie, la période, la valeur finale et le rendement. Pour SAC, nous ajouterons les hyperparamètres, les features, la récompense, les graines aléatoires et les métriques utiles. Le suivi du premier entraînement est en place : valeur du portefeuille, positions, récompenses par épisode et pertes des réseaux.
 
 ## 9. Résultats obtenus à ce stade
 
@@ -168,10 +168,11 @@ Résultats sauvegardés dans le notebook et confirmés dans WandB, sur la valida
 | --- | ---: | ---: | ---: |
 | Tout en monnaie | 1 000 | 1 000,00 | 0,00 % |
 | Buy and Hold | 1 000 | 981,03 | -1,90 % |
+| SAC, graine 42 | 1 000 | 952,54 | -4,75 % |
 
 Buy and Hold achète une fois au départ puis conserve la quantité achetée : il ne rééquilibre pas le portefeuille à chaque bougie. Le résultat inclut les frais d’achat ; aucune vente finale n’est forcée.
 
-Rester en monnaie est la meilleure des deux références sur cette période. Un agent qui bat uniquement Buy and Hold n’a donc pas nécessairement gagné de l’argent. Aucun résultat de SAC n’est encore disponible.
+Rester en monnaie est la meilleure des deux références sur cette période. Un agent qui bat uniquement Buy and Hold n’a donc pas nécessairement gagné de l’argent. Le premier SAC fait moins bien que les deux références sur cette période.
 
 ## 10. Premier candidat RL : SAC
 
@@ -182,7 +183,27 @@ Nous retenons **Soft Actor-Critic** comme premier candidat parce qu’il accepte
 - L’algorithme combine retour attendu et entropie pour encourager l’exploration.
 - SAC est Actor-Critic, model-free et off-policy.
 
-C’est un candidat adapté à l’espace d’actions, pas une preuve de performance sur l’or. Les hyperparamètres, la durée d’entraînement et les modalités d’évaluation répétée restent à fixer. Une comparaison avec un second algorithme, par exemple PPO, est envisagée mais pas encore réalisée.
+La première configuration utilise 50 000 transitions, une graine de 42 et le CPU. Le taux d’apprentissage vaut 0,0003, gamma 0,99, le buffer contient au maximum 100 000 transitions et les mises à jour commencent après 1 000 transitions. Les mini-batches contiennent 256 transitions, les réseaux ont deux couches de 128 neurones, tau vaut 0,005 et le coefficient d’entropie est automatique, initialisé à 0,001.
+
+Ce sont des réglages de départ à comparer sur la validation. Une comparaison avec un second algorithme, par exemple PPO, reste à faire. Le premier entraînement de 50 000 transitions est terminé.
+
+Un test technique de 40 transitions sur un court extrait d’entraînement a vérifié les mises à jour, les métriques du callback et la sauvegarde/relecture du modèle, sans connexion à WandB. Il ne constitue pas un résultat de performance.
+
+### Premier entraînement
+
+Run : [sac-gold-seed-42](https://forge.coreweave.com/wandb/2vzh54v4bm-cpe-lyon-formation-continue/gold-trading-rl/runs/5izcnhmi).
+
+Le modèle est sauvegardé dans `models/5izcnhmi/sac_gold.zip`, après 50 000 transitions sur l’entraînement uniquement. Le modèle sauvegardé indique bien la graine 42 et les 50 000 transitions.
+
+La dernière valeur d’entraînement est de 973,26, à la transition 2 576 du septième épisode. Ce n’est ni la valeur de fin d’un épisode complet ni un score de validation. La perte du critic vaut environ 0,00000127 ; le zéro affiché dans le résumé court est un arrondi.
+
+Évaluation : [sac-gold-validation-seed-42](https://forge.coreweave.com/wandb/2vzh54v4bm-cpe-lyon-formation-continue/gold-trading-rl/runs/e5ykhdsn). Le modèle figé termine à 952,54, soit -4,75 %, sur les 1 730 bougies de validation.
+
+Un rejeu local du modèle, sans apprentissage ni nouveau run, retrouve ce score. Le portefeuille est rééquilibré à chacune des 1 729 transitions. La diminution de valeur au prix d’exécution lors des transactions totalise 32,63 de frais. Les variations de prix sur les positions effectivement détenues contribuent à -14,83 : la perte totale vaut donc 47,46. Cette décomposition n’est pas le résultat d’une stratégie alternative sans frais.
+
+L’exposition moyenne à l’or est de 58,30 % et la baisse maximale depuis un sommet de la valeur du portefeuille est de 7,31 %. Ces mesures portent sur une seule configuration et une seule période de validation ; le test reste inutilisé.
+
+Prochaine expérience envisagée : limiter les petits rééquilibrages, puis mesurer l’effet sur le score et les frais. Le seuil reste un réglage à comparer.
 
 ## 11. Avancement et prochaines étapes
 
@@ -193,10 +214,10 @@ C’est un candidat adapté à l’espace d’actions, pas une preuve de perform
 - [x] Connexion au projet WandB partagé.
 - [x] Mesure des références cash et Buy and Hold sur la validation.
 - [x] Choix initial de SAC et définition explicite de la récompense.
-- [ ] Installer la bibliothèque d’apprentissage et vérifier sa compatibilité.
-- [ ] Définir les hyperparamètres initiaux, le budget d’entraînement et les graines.
-- [ ] Entraîner un premier SAC et suivre l’apprentissage dans WandB.
-- [ ] Comparer SAC aux deux références sur la validation.
+- [x] Installer Stable-Baselines3 2.9.2 et vérifier l’environnement avec `check_env`.
+- [x] Définir les hyperparamètres initiaux : 50 000 transitions, graine 42.
+- [x] Entraîner un premier SAC pendant 50 000 transitions et suivre l’apprentissage dans WandB.
+- [x] Comparer le premier SAC aux deux références sur la validation.
 - [ ] Comparer les configurations et l’apport des groupes de features.
 - [ ] Répéter les expériences avec plusieurs graines.
 - [ ] Évaluer la configuration retenue sur le test, une fois les choix terminés.
@@ -213,3 +234,17 @@ Sources de référence :
 - [SAC - Spinning Up](https://spinningup.openai.com/en/latest/algorithms/sac.html).
 - [RSI et lissage de Wilder - Fidelity](https://www.fidelity.com/bin-public/060_www_fidelity_com/documents/learning-center/trading-with-momentum-transcript.pdf).
 - [Retracements de Fibonacci - Charles Schwab](https://www.schwab.com/learn/story/using-fibonacci-retracement-levels-on-thinkorswim).
+
+## Vérifications du notebook
+
+Les cellules de code ont été rejouées dans l’ordre en local, sans connexion ni envoi de nouveaux runs à WandB. Les appels WandB ont été remplacés uniquement pour cette vérification.
+
+- Les trois périodes sont séparées et contiennent 7 905, 1 730 et 1 730 observations après création des features.
+- Les 11 features sont finies et le RSI est compris entre 0 et 1.
+- Les features sur des historiques de 1 000 et 8 072 lignes sont identiques aux mêmes lignes du calcul complet : aucun changement lié à l’ajout de données futures dans ces contrôles.
+- Les références donnent de nouveau 1 000 pour cash et 981,034182 pour Buy and Hold. Le second résultat correspond aussi au calcul indépendant à partir des prix et des frais.
+- `create_env` utilise bien la récompense explicite et accepte une action NumPy de forme `(1,)`, attendue pour SAC.
+
+Le notebook a ensuite été réorganisé : récompense, configuration, une seule fonction `create_env`, vérification de l’environnement puis références. Toutes les cellules de code ont été exécutées dans cet ordre avec le noyau `.venv` et les références ont été renvoyées dans WandB. Les sorties sont enregistrées dans le notebook.
+
+L’environnement passe les contrôles de Stable-Baselines3 2.9.2. Le conseil sur les actions dans `[-1, 1]` est un avertissement : SAC convertit les actions vers notre intervalle `[0, 1]`. Le premier entraînement SAC est terminé.

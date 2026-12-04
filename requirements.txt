@@ -6,3 +6,5 @@ gymnasium==1.4.0
 gym-trading-env-continuous==1.0.4
 wandb==0.31.3
 ipykernel==7.4.0
+stable-baselines3==2.9.2
+torch==2.15.0
