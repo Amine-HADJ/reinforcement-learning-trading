@@ -6,7 +6,7 @@ Nous construisons un agent qui choisit la proportion d’or et de monnaie dans u
 
 **État actuel :** données préparées, 11 features construites, environnement vérifié, connexion WandB fonctionnelle et deux stratégies de référence évaluées sur la validation. Le premier SAC, entraîné pendant 50 000 transitions, obtient 952,54 sur la validation (-4,75 %), derrière les deux références.
 
-Dernière mise à jour : **4 décembre 2026**.
+Dernière mise à jour : **9 décembre 2026**.
 
 ## 1. Fichiers du projet
 
@@ -169,6 +169,7 @@ Résultats sauvegardés dans le notebook et confirmés dans WandB, sur la valida
 | Tout en monnaie | 1 000 | 1 000,00 | 0,00 % |
 | Buy and Hold | 1 000 | 981,03 | -1,90 % |
 | SAC, graine 42 | 1 000 | 952,54 | -4,75 % |
+| SAC + seuil 5 points, même modèle | 1 000 | 976,01 | -2,40 % |
 
 Buy and Hold achète une fois au départ puis conserve la quantité achetée : il ne rééquilibre pas le portefeuille à chaque bougie. Le résultat inclut les frais d’achat ; aucune vente finale n’est forcée.
 
@@ -203,7 +204,7 @@ Un rejeu local du modèle, sans apprentissage ni nouveau run, retrouve ce score.
 
 L’exposition moyenne à l’or est de 58,30 % et la baisse maximale depuis un sommet de la valeur du portefeuille est de 7,31 %. Ces mesures portent sur une seule configuration et une seule période de validation ; le test reste inutilisé.
 
-Prochaine expérience envisagée : limiter les petits rééquilibrages, puis mesurer l’effet sur le score et les frais. Le seuil reste un réglage à comparer.
+Avec un seuil de rééquilibrage de 5 points, le même modèle termine à 976,01 sur l’or, soit -2,40 %. Cela améliore le premier score de 23,47, mais reste en dessous de cash et Buy and Hold. Le seuil reste un réglage choisi sur la validation.
 
 ## 11. Avancement et prochaines étapes
 
@@ -221,7 +222,8 @@ Prochaine expérience envisagée : limiter les petits rééquilibrages, puis mes
 - [ ] Comparer les configurations et l’apport des groupes de features.
 - [ ] Répéter les expériences avec plusieurs graines.
 - [ ] Évaluer la configuration retenue sur le test, une fois les choix terminés.
-- [ ] Préparer l’évaluation sur tous les jeux de données et leur score moyen.
+- [x] Évaluer le modèle Gold sur les neuf actifs, sur une fenêtre commune de validation.
+- [ ] Finaliser le protocole d’évaluation multi-actifs pour le rendu.
 - [ ] Finaliser le rapport WandB public et l’archive de rendu.
 
 ## 12. Sources
@@ -248,3 +250,25 @@ Les cellules de code ont été rejouées dans l’ordre en local, sans connexion
 Le notebook a ensuite été réorganisé : récompense, configuration, une seule fonction `create_env`, vérification de l’environnement puis références. Toutes les cellules de code ont été exécutées dans cet ordre avec le noyau `.venv` et les références ont été renvoyées dans WandB. Les sorties sont enregistrées dans le notebook.
 
 L’environnement passe les contrôles de Stable-Baselines3 2.9.2. Le conseil sur les actions dans `[-1, 1]` est un avertissement : SAC convertit les actions vers notre intervalle `[0, 1]`. Le premier entraînement SAC est terminé.
+
+## Transfert du modèle Gold sur les neuf actifs
+
+Modèle `5izcnhmi`, inchangé, avec un seuil de rééquilibrage de 5 points. Fenêtre de validation commune : du 22 avril 2025 à 03:00 au 6 août 2025 à 18:00. Chaque simulation repart de 1 000 avec les mêmes frais. Les horaires de cotation expliquent les différences de nombre de bougies.
+
+| Actif | Buy and Hold | SAC + seuil 5 points | Rendement SAC | Rééquilibrages |
+| --- | ---: | ---: | ---: | ---: |
+| BTCUSD | 1307.70 | 1117.36 | +11.74 % | 354 |
+| DOGEEUR | 1263.38 | 1006.70 | +0.67 % | 511 |
+| ETHUSD | 2326.38 | 1315.40 | +31.54 % | 519 |
+| AAPL | 1082.69 | 1055.29 | +5.53 % | 105 |
+| CAC40 | 1055.70 | 1010.03 | +1.00 % | 89 |
+| EURUSD | 1009.95 | 992.40 | -0.76 % | 180 |
+| GOLDUSD | 981.03 | 976.01 | -2.40 % | 215 |
+| S&P500 | 1209.00 | 1095.05 | +9.51 % | 49 |
+| STOXX50 | 1073.33 | 1022.10 | +2.21 % | 83 |
+
+Valeurs finales moyennes en base 1 000 : cash **1000.00**, Buy and Hold **1256.57**, SAC avec seuil **1065.59**. SAC dépasse cash sur **7/9** actifs et Buy and Hold sur **0/9**.
+
+Cette moyenne n’est pas un portefeuille combiné ni une conversion entre monnaies. Il s’agit du transfert d’un seul modèle entraîné sur l’or, sur une seule période de validation ; les modèles n’ont pas été entraînés séparément par actif et le test final reste inutilisé.
+
+Résultats détaillés : `outputs/gold_transfer_validation.csv`. Graphique : `outputs/gold_transfer_validation.png`. Les runs WandB sont regroupés sous `gold-model-transfer-validation` ; un run de synthèse contient aussi le tableau et les moyennes.
