@@ -1,6 +1,6 @@
 # Trading multi-actifs
 
-Un seul SAC apprend sur les neuf actifs du cours. Il choisit une proportion d’actif entre 0 et 1, avec un capital initial de 1 000 et les frais imposés. Chaque actif est ensuite évalué séparément, face à cash et Buy and Hold. Le notebook du second algorithme utilise la même préparation et la même évaluation.
+Trois configurations SAC sont prévues sur les neuf actifs du cours, chacune entraînée avec les graines 0, 1 et 2. Chaque modèle choisit une proportion d’actif entre 0 et 1, avec un capital initial de 1 000 et les frais imposés. Chaque actif est ensuite évalué séparément, face à cash et Buy and Hold. Le notebook du second algorithme utilise la même préparation et la même évaluation.
 
 ## Installation
 
@@ -21,8 +21,9 @@ Dans VS Code, ouvrir `Projet.ipynb` et sélectionner le noyau `.venv`. Placer le
 - `Autre_algo.ipynb` : notebook de départ pour le second algorithme.
 - `Example-projet.ipynb` : exemple de l’enseignant.
 - `requirements.txt` : versions des dépendances.
-- `outputs/sac/train/` et `outputs/autre_algo/train/` : caches d’entraînement séparés, sans validation ni test.
-- `models/<run_id>/` : modèle, normalisation, scores et graphique.
+- `outputs/sac/train/<configuration>/seed-*/` et `outputs/autre_algo/train/<configuration>/seed-*/` : caches d’entraînement séparés.
+- `outputs/<experience>/` : chemins des neuf modèles, résultats par configuration et classement de validation.
+- `models/<run_id>/` : modèle, normalisation, hyperparamètres réels et scores d’une graine.
 - `archives/` : anciennes versions, dont le notebook exécuté avant l’extraction du module.
 
 ## Travailler à deux
@@ -33,13 +34,15 @@ Les deux notebooks importent `trading_common.py`. Les fonctions communes ne sont
 | --- | --- |
 | `prepare_data` | Construire les features, séparer les périodes et normaliser sur le train |
 | `create_env` / `create_training_env` | Créer les environnements avec les mêmes frais, actions et récompense |
-| `evaluate_all` | Comparer l’agent à cash et Buy and Hold sur les neuf actifs |
+| `evaluate_all` | Comparer un modèle à cash et Buy and Hold sur les neuf actifs |
+| `evaluate_seeds` | Charger les trois modèles d’une configuration et calculer les moyennes et écarts-types |
+| `trial_configs` / `rank_trials` | Vérifier les trois réglages distincts et les classer sur la validation |
 | `save_preprocessing` | Sauvegarder la normalisation et la configuration commune |
 | `plot_results` | Afficher les rendements par actif |
 
 `TradingConfig()` charge le protocole commun. Les dates, les frais, le seuil et la récompense se changent dans le module. Les hyperparamètres d’apprentissage restent dans le notebook de chaque algorithme.
 
-Dans `Autre_algo.ipynb`, importer la classe choisie, renseigner `MODEL_CLASS`, `ALGORITHM` et `ALGO_CONFIG`, puis exécuter les cellules. La classe doit accepter des actions continues et proposer `predict(obs, deterministic=True)`, comme les algorithmes Stable-Baselines3. Tant que la classe n’est pas choisie, aucun entraînement n’est lancé.
+Dans `Autre_algo.ipynb`, importer la classe choisie, renseigner `MODEL_CLASS`, `ALGORITHM`, `ALGO_CONFIG` et les trois variantes de `ALGO_TRIALS`, puis exécuter les cellules. Les variantes sont à compléter par ton collègue pour PPO. La classe doit accepter des actions continues et proposer `predict(obs, deterministic=True)`, comme les algorithmes Stable-Baselines3. Tant que la classe n’est pas choisie, aucun entraînement n’est lancé.
 
 Après une modification du module, redémarrer les noyaux des deux notebooks. Garder la même configuration commune pour comparer les algorithmes. WandB enregistre aussi l’empreinte du fichier partagé utilisé. Les CSV des nouveaux essais ont une colonne `agent`, qui désigne l’algorithme du run.
 
@@ -50,6 +53,50 @@ Les neuf fichiers sont utilisés : BTC, DOGE, ETH, AAPL, CAC40, EURUSD, GOLDUSD,
 L’entraînement s’arrête avant le **22 avril 2025 à 03:00**. La validation va de cette date au **6 août 2025 à 19:00**, borne exclue. Le test commence ensuite et se termine le **29 août 2025 à 13:00**, dernière date commune aux neuf fichiers. Les dates proviennent des fichiers ; les horaires de cotation diffèrent selon l’actif.
 
 Les 11 features sont les rendements sur 1 et 24 bougies, la volatilité sur 24, les écarts aux moyennes mobiles 24/72/168, le croisement 24/72, le RSI 14 et trois repères Fibonacci sur 72 bougies. La normalisation est calculée sur l’entraînement uniquement, puis figée pour la validation et le test.
+
+## Comparaison SAC / PPO
+
+Le budget convenu est de **3 configurations par algorithme**, chacune sur les graines **0, 1 et 2**, à **100 000 transitions cibles par graine**. Cela représente 9 entraînements et 900 000 transitions prévues par algorithme. Le nombre de transitions réellement exécutées est enregistré : PPO peut dépasser légèrement la cible en terminant son dernier rollout. Un budget en transitions identique n’implique pas un temps de calcul identique.
+
+SAC part de `SAC_CONFIG` dans le notebook. Les trois variantes de `SAC_TRIALS` sont :
+
+| Configuration | Taux d’apprentissage | Gamma |
+| --- | ---: | ---: |
+| `lr1e-4` | 0,0001 | 0,99 |
+| `lr3e-4` | 0,0003 | 0,99 |
+| `gamma0995` | 0,0001 | 0,995 |
+
+Chaque variante change un seul réglage par rapport au point de départ. Elles sont proposées pour la prochaine campagne, pas présentées comme déjà évaluées. Les autres paramètres restent identiques. PPO peut utiliser ses propres hyperparamètres, avec trois configurations distinctes à définir dans `Autre_algo.ipynb`.
+
+Les deux algorithmes utilisent les mêmes données, features, normalisation, périodes, récompense, frais, limites de position, seuil d’exécution et trois graines. Le même budget de recherche est un critère d’équité ; il ne rend pas les coûts de calcul ni les mises à jour internes identiques. Les trois graines répètent un réglage et ne comptent pas comme trois configurations différentes.
+
+Pour choisir un réglage, on calcule la moyenne des neuf capitaux finaux pour chaque graine, puis la moyenne et l’écart-type des trois scores obtenus. Le classement sélectionne la meilleure moyenne de validation, avec l’écart-type comme départage des égalités. La configuration retenue est commune aux neuf actifs ; on ne choisit pas la meilleure graine ni une configuration par actif. `comparison_validation.csv` conserve ce classement.
+
+`RUN_TEST = False` reste la valeur par défaut. Une fois les choix figés, le test ne porte que sur les trois modèles de la configuration retenue pour chaque algorithme. Les tableaux historiques ci-dessous restent ceux du premier essai à une seule graine ; les nouveaux entraînements restent à exécuter.
+
+## Horizons et limites des scores
+
+Les bornes calendaires de validation sont communes, avec environ 106 à 107 jours observés selon l’actif. Le nombre de bougies diffère, notamment avec les horaires de cotation :
+
+| Actif | Bougies de validation | Bougies de test |
+| --- | ---: | ---: |
+| BTCUSD | 2 560 | 547 |
+| DOGEEUR | 2 560 | 547 |
+| ETHUSD | 2 560 | 547 |
+| AAPL | 513 | 113 |
+| CAC40 | 684 | 151 |
+| EURUSD | 1 825 | 400 |
+| GOLDUSD | 1 730 | 387 |
+| S&P500 | 513 | 113 |
+| STOXX50 | 657 | 151 |
+
+Ces chiffres comptent les observations ; une simulation complète possède une transition de moins. BTC et AAPL couvrent environ 107 jours calendaires, avec une densité d’observations et des occasions de transaction différentes.
+
+Le score global donne le même poids aux neuf actifs. C’est une moyenne de rendements cumulés sur leurs calendriers respectifs, sans annualisation ni pondération par bougie. Ce résumé n’est pas un portefeuille combiné ; il faut aussi présenter les résultats par actif. Le même protocole conserve la comparaison SAC/PPO sur chaque actif, sans supprimer l’hétérogénéité entre marchés.
+
+Le test observé va du 6/7 août au 28/29 août 2025, soit environ 22 à 23 jours. Ce résultat décrit une courte période et ne suffit pas à établir une performance durable. Trois graines mesurent la variation de l’apprentissage sur les mêmes périodes, pas la robustesse à d’autres régimes de marché. Le test du premier essai SAC a déjà été consulté pendant le développement ; ce point doit aussi être indiqué dans le rapport. Les dates restent figées pour les prochaines comparaisons.
+
+Les périodes exactes, leurs observations et leur durée calendaire sont affichées dans les notebooks et enregistrées dans la configuration WandB.
 
 ## Réglages du premier essai
 
@@ -77,9 +124,9 @@ Les hyperparamètres SAC et le budget se modifient dans la cellule **Configurati
 ## Nouveaux essais manuels
 
 1. Mettre `RUN_TEST = False`.
-2. Modifier un réglage dans `SAC_CONFIG` ou le budget `TOTAL_TIMESTEPS`.
+2. Définir les trois variantes dans `SAC_TRIALS`, en conservant le budget convenu avec PPO.
 3. Relancer les cellules d’entraînement puis de validation. Si le module commun change, redémarrer le noyau et repartir des imports.
-4. Comparer les runs dans WandB. Chaque entraînement crée un nouveau modèle et un nouveau dossier.
+4. Comparer le classement et les écarts-types de validation. Chaque configuration entraîne les trois graines ; les trois configurations forment une campagne.
 5. Réserver le test à la configuration retenue.
 
 Les paramètres modifiés ne changent pas les poids d’un ancien modèle. Pour recharger le modèle de cet essai :
@@ -97,6 +144,10 @@ Pour évaluer ce modèle après un redémarrage, utiliser aussi ses statistiques
 [Projet partagé](https://forge.coreweave.com/wandb/2vzh54v4bm-cpe-lyon-formation-continue/gold-trading-rl) - le nom historique est conservé.
 
 Équipe : `2vzh54v4bm-cpe-lyon-formation-continue`. Chaque membre utilise son propre compte et sa propre clé. Le code enregistre les hyperparamètres, les features, les dates, les pertes, la couverture des actifs et les scores.
+
+Les nouveaux noms suivent `sac-lr1e-4-<empreinte>-train-seed-0` et `sac-lr1e-4-<empreinte>-validation-seed-0`. PPO utilise le même format. L’empreinte dépend des hyperparamètres effectifs, même si le nom manuel de la variante reste inchangé.
+
+Chaque configuration a un `group` commun à ses trois entraînements et à leurs évaluations. `search_id` relie les trois groupes d’une campagne. `training_config.json` conserve les paramètres, la graine, le groupe, l’identifiant de configuration et les transitions réelles ; la validation reprend ces informations et l’identifiant du run d’entraînement. Les anciens runs WandB restent inchangés.
 
 Run d’entraînement : [k5p4gl97](https://forge.coreweave.com/wandb/2vzh54v4bm-cpe-lyon-formation-continue/gold-trading-rl/runs/k5p4gl97).
 
@@ -158,4 +209,5 @@ La somme des récompenses divisée par 100 correspond bien au logarithme du rapp
 
 - `index.pdf` et `Example-projet.ipynb`, fournis par Rémy Chaput.
 - [SAC - Stable-Baselines3](https://stable-baselines3.readthedocs.io/en/master/modules/sac.html).
+- [Conseils d’évaluation - Stable-Baselines3](https://stable-baselines3.readthedocs.io/en/master/guide/rl_tips.html).
 - [Environnement multi-données](https://gym-trading-env.readthedocs.io/en/latest/multi_datasets.html), avec les adaptations du fork fourni.

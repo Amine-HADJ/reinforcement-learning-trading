@@ -1,6 +1,7 @@
 """Données, environnements et évaluation communs aux notebooks du projet."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
 import json
@@ -14,6 +15,8 @@ from stable_baselines3.common.monitor import Monitor
 
 WANDB_ENTITY = "2vzh54v4bm-cpe-lyon-formation-continue"
 WANDB_PROJECT = "gold-trading-rl"
+SEEDS = (0, 1, 2)
+TRIAL_COUNT = 3
 
 
 @dataclass(frozen=True)
@@ -56,10 +59,51 @@ class PreparedData:
         return pd.DataFrame({split: {asset: len(frame) for asset, frame in datasets.items()}
                              for split, datasets in self.splits.items()})
 
+    def periods(self):
+        rows = []
+        for split, frames in self.splits.items():
+            for asset, frame in frames.items():
+                start, end = frame.index.min(), frame.index.max()
+                rows.append({"asset": asset, "split": split, "bars": len(frame),
+                             "transitions": len(frame) - 1, "start": str(start), "end": str(end),
+                             "calendar_days": (end - start).total_seconds() / 86400})
+        return pd.DataFrame(rows)
+
     def metadata(self):
         return {**asdict(self.config), "assets": self.assets,
                 "features": self.features, "test_end": str(self.test_end),
+                "asset_weighting": "equal", "periods": self.periods().to_dict("records"),
                 "shared_module_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+
+
+def configuration_id(parameters):
+    payload = json.dumps(parameters, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()[:8]
+
+
+def trial_configs(base, trials):
+    """Exiger trois configurations distinctes, sans modifier la graine par essai."""
+    if len(trials) != TRIAL_COUNT:
+        raise ValueError(f"Il faut {TRIAL_COUNT} configurations pour chaque algorithme.")
+    configs = {}
+    for name, changes in trials.items():
+        if not isinstance(changes, dict) or "seed" in changes or "seed" in base:
+            raise ValueError("Compléter chaque configuration ; la boucle fixe les graines.")
+        configs[name] = {**base, **changes}
+    if len({configuration_id(config) for config in configs.values()}) != TRIAL_COUNT:
+        raise ValueError("Les trois configurations doivent être différentes.")
+    return configs
+
+
+def rank_trials(scores, initial_value=1000.0):
+    rows = []
+    for trial, frame in scores.items():
+        mean, std = frame["agent"].mean(), frame["agent"].std()
+        rows.append({"configuration": trial, "mean_portfolio": mean, "std_portfolio": std,
+                     "mean_return_pct": 100 * (mean / initial_value - 1),
+                     "std_return_pct": 100 * std / initial_value})
+    return (pd.DataFrame(rows).set_index("configuration")
+            .sort_values(["mean_portfolio", "std_portfolio"], ascending=[False, True]))
 
 
 def compute_rsi(close, period=14):
@@ -319,6 +363,53 @@ def evaluate_all(model, data, split="validation", output_dir=None, run=None):
         output_dir.mkdir(parents=True, exist_ok=True)
         results.to_csv(output_dir / f"results_{split}.csv", index=False)
     return results
+
+
+def evaluate_seeds(model_class, model_paths, data, split="validation", output_dir=None,
+                   algorithm="Agent", group=None, log_to_wandb=False):
+    """Évaluer chaque modèle puis résumer la variation entre graines."""
+    if split not in ("validation", "test"):
+        raise ValueError("Choisir validation ou test.")
+    if not model_paths:
+        raise ValueError("Aucun modèle à évaluer.")
+    if log_to_wandb:
+        import wandb
+    frames = []
+    for seed, path in model_paths.items():
+        seed, path = int(seed), Path(path)
+        run_data = replace(data, config=replace(data.config, seed=seed))
+        model = model_class.load(path, device="cpu")
+        settings_path = path.parent / "training_config.json"
+        settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
+        if settings and int(settings["seed"]) != seed:
+            raise ValueError("La graine demandée diffère de celle du modèle sauvegardé.")
+        trial = settings.get("trial_name", "manual")
+        config_id = settings.get("configuration_id", "legacy")
+        run_group = group or settings.get("group") or f"{algorithm.lower()}-{trial}-{config_id}"
+        context = (wandb.init(
+            entity=WANDB_ENTITY, project=WANDB_PROJECT, group=run_group,
+            name=f"{algorithm.lower()}-{trial}-{config_id}-{split}-seed-{seed}",
+            job_type="evaluation", config={**run_data.metadata(), **settings,
+                                          "algorithm": algorithm, "seed": seed,
+                                          "training_run_id": path.parent.name, "split": split},
+        ) if log_to_wandb else nullcontext(None))
+        with context as run:
+            frame = evaluate_all(model, run_data, split, path.parent, run)
+        frames.append(frame.assign(seed=seed))
+
+    results = pd.concat(frames, ignore_index=True)
+    seed_scores = results.groupby("seed")[["cash", "buy_and_hold", "agent"]].mean()
+    summary = results.groupby("asset", sort=False).agg(
+        cash=("cash", "mean"), buy_and_hold=("buy_and_hold", "mean"),
+        agent=("agent", "mean"), agent_std=("agent", "std"),
+    ).reset_index()
+    if output_dir is not None:
+        output_dir = Path(output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        results.to_csv(output_dir / f"results_{split}.csv", index=False)
+        summary.to_csv(output_dir / f"summary_{split}.csv", index=False)
+        seed_scores.to_csv(output_dir / f"seeds_{split}.csv")
+    return results, summary, seed_scores
 
 
 def plot_results(results, algorithm="Agent", initial_value=1000.0, output_path=None):
