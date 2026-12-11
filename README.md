@@ -43,7 +43,17 @@ Avec ces mêmes modèles figés et les trois graines, espacer les décisions sur
 
 Ces chiffres sont des rejeux de validation, pas des résultats de nouveaux entraînements. Les détails sont dans `outputs/sac-cadence-diagnostic-20261211/`.
 
-Ouvrir **`SAC_Stop_Suiveur.ipynb`** pour entraîner les nouveaux essais. Il reprend le meilleur réglage SAC (`learning_rate=3e-4`, `gamma=0.99`, `ent_coef="auto_0.01"`, réseau 256/256, seuil de rééquilibrage de 30 points), puis compare deux témoins et quatre variantes avec stop. Les positions restent entre 0 et 100 % investis. L’objectif de +50 % reste à vérifier ; le stop ne crée pas à lui seul un avantage sur le marché.
+La campagne de **`SAC_Stop_Suiveur.ipynb` est terminée** : six configurations à 50 000 transitions par graine, puis deux confirmations à 200 000. Avec les graines 0, 1 et 2, cela représente 24 modèles et 2,1 millions de transitions.
+
+À 50 000 transitions, le témoin sans stop passe de **+0,79 %** avec une décision par bougie à **+6,29 %** toutes les huit bougies. Le stop de 2 % activé après +3 % atteint **+7,52 %** au même budget.
+
+Après confirmation, ce dernier réglage arrive en tête à **+6,12 % en validation**, contre **+3,99 %** pour l’ancien SAC confirmé. Le capital final moyen est de **1 061,24**, l’écart type entre graines de **1,70 point** et le drawdown maximal moyen par actif de **5,31 %**. Les frais moyens passent de **41,47 à 22,05 unités**. Six actifs sur neuf sont positifs ; l’or reste à **-1,87 %**. Buy and Hold reste devant en moyenne à **+25,62 %**.
+
+Les derniers modèles utilisent `learning_rate=3e-4`, `gamma=0.99`, `ent_coef="auto_0.01"`, un réseau 256/256, un seuil de rééquilibrage de 30 points et 18 observations. Le réglage retenu décide toutes les huit bougies, active le stop après +3 %, autorise un recul de 2 % et attend huit bougies après une sortie.
+
+**Aucun score de test n’est enregistré pour les nouveaux modèles.** Les +0,54 % de test mentionnés plus haut concernent uniquement l’ancien SAC. La nouvelle campagne ajoute des observations et un budget de recherche ; elle doit être distinguée du protocole initial SAC/PPO.
+
+Le [rapport Word](Trame_Rapport_RL_SAC_PPO.docx) détaille les comparaisons avant/après, les six derniers essais, les résultats par actif et les limites. Les scores proviennent de `outputs/sac-risk-20261211/`. Les positions restent entre 0 et 100 % investis et l’objectif de +50 % en moyenne n’est pas atteint.
 
 | Réglage de `TradingConfig` | Rôle | Exemple |
 | --- | --- | ---: |
@@ -57,7 +67,7 @@ Exemple : entrée à 100, activation après +3 %, sommet à 110 : le stop monte 
 
 La simulation observe les clôtures : un franchissement entraîne une vente au prix alors observé, avec les frais habituels. Elle ne suppose pas une exécution parfaite au niveau du stop et n’utilise pas les extrêmes d’une bougie future. Le stop peut donc rendre moins que le gain affiché à son activation, notamment après un gap.
 
-Avec `observe_risk=True`, cinq observations s’ajoutent aux 13 existantes : gain depuis l’entrée, recul depuis le plus haut, activation, délai de réentrée et phase de décision. Les nouveaux modèles doivent être réentraînés. Les anciens modèles conservent leurs 13 observations et leurs résultats avec la configuration sauvegardée.
+Avec `observe_risk=True`, cinq observations s’ajoutent aux 13 existantes : gain depuis l’entrée, recul depuis le plus haut, activation, délai de réentrée et phase de décision. Ces observations font partie des nouveaux modèles réentraînés. Les anciens modèles conservent leurs 13 observations et leurs résultats avec la configuration sauvegardée.
 
 La campagne utilise un **nouveau dossier** `outputs/sac-risk-20261211` et les graines 0, 1, 2. Le code et les règles font partie de l’empreinte de reprise : la campagne historique reste consultable dans ses CSV. Les nouveaux entraînements enregistrent aussi le nombre de sorties par stop dans les résultats. Aucun nouvel entraînement long n’est lancé automatiquement et le test ne sert pas au réglage.
 
