@@ -291,7 +291,7 @@ def create_env(frame, name, config=None, use_threshold=False):
     return RebalanceThreshold(env, config.rebalance_threshold) if use_threshold else env
 
 
-def create_training_env(data, train_dir):
+def create_training_env(data, train_dir, reward_function=None):
     train_dir = Path(train_dir)
     train_dir.mkdir(parents=True, exist_ok=True)
     if not {path.stem for path in train_dir.glob("*.pkl")} <= set(data.assets):
@@ -303,23 +303,36 @@ def create_training_env(data, train_dir):
     np.random.seed(config.seed)
     env = gym.make("MultiDatasetTradingEnv", dataset_dir=str(train_dir / "*.pkl"),
                    max_episode_duration=config.episode_bars,
-                   reward_function=partial(portfolio_reward, scale=config.reward_scale),
+                   reward_function=reward_function or partial(portfolio_reward, scale=config.reward_scale),
                    **config.env_kwargs())
     return Monitor(RebalanceThreshold(env, config.rebalance_threshold))
 
 
-def evaluate_strategy(model, frame, strategy, config=None):
+def evaluate_strategy(model, frame, strategy, config=None, return_metrics=False):
     """Évaluer un modèle ayant predict(), ou une des deux références fixes."""
     config = config or TradingConfig()
     if strategy not in ("cash", "buy_and_hold", "agent"):
         raise ValueError(f"Stratégie inconnue : {strategy}")
     env = create_env(frame, strategy, config, use_threshold=(strategy == "agent"))
+    fees, exposures = [], []
+    if return_metrics:
+        base, trade = env.unwrapped, env.unwrapped._trade
+
+        def measured_trade(position, price=None):
+            execution_price = base._get_price() if price is None else price
+            before = base._portfolio.valorisation(execution_price)
+            trade(position, price=price)
+            fees.append(float(before - base._portfolio.valorisation(execution_price)))
+
+        base._trade = measured_trade  # Frais réellement prélevés, mesurés à prix fixe.
     try:
         obs, info = env.reset(seed=config.seed)
         values = [float(info["portfolio_valuation"])]
         done = False
         step = 0
         while not done:
+            if return_metrics:
+                exposures.append(float(info["real_position"]))
             if strategy == "cash":
                 action = None
             elif strategy == "buy_and_hold":
@@ -330,12 +343,20 @@ def evaluate_strategy(model, frame, strategy, config=None):
             values.append(float(info["portfolio_valuation"]))
             done = terminated or truncated
             step += 1
+        if return_metrics:
+            curve = np.asarray(values)
+            return values, {
+                "agent_fees": sum(fees),
+                "agent_trades": int(np.count_nonzero(np.asarray(fees) > 1e-9)),
+                "agent_exposure": float(np.mean(exposures)),
+                "agent_max_drawdown_pct": float(-100 * np.min(curve / np.maximum.accumulate(curve) - 1)),
+            }
         return values
     finally:
         env.close()
 
 
-def evaluate_all(model, data, split="validation", output_dir=None, run=None):
+def evaluate_all(model, data, split="validation", output_dir=None, run=None, include_metrics=False):
     """Même protocole, mêmes colonnes et mêmes métriques pour tous les algorithmes."""
     if split not in ("validation", "test"):
         raise ValueError("Choisir validation ou test.")
@@ -346,7 +367,13 @@ def evaluate_all(model, data, split="validation", output_dir=None, run=None):
     for asset, frame in data.splits[split].items():
         row = {"asset": asset, "observations": len(frame)}
         for strategy in ("cash", "buy_and_hold", "agent"):
-            values = evaluate_strategy(model, frame, strategy, data.config)
+            measured = strategy == "agent" and include_metrics
+            evaluated = evaluate_strategy(model, frame, strategy, data.config, return_metrics=measured)
+            if measured:
+                values, metrics = evaluated
+                row.update(metrics)
+            else:
+                values = evaluated
             row[strategy] = values[-1]
             if run is not None:
                 for bar in sorted(set(range(0, len(values), 25)) | {len(values) - 1}):
@@ -358,6 +385,9 @@ def evaluate_all(model, data, split="validation", output_dir=None, run=None):
         run.log({"results": wandb.Table(dataframe=results)})
         for strategy in ("cash", "buy_and_hold", "agent"):
             run.summary[f"mean/{strategy}"] = float(results[strategy].mean())
+        for column in results:
+            if column.startswith("agent_"):
+                run.summary[f"mean/{column}"] = float(results[column].mean())
     if output_dir is not None:
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -366,7 +396,7 @@ def evaluate_all(model, data, split="validation", output_dir=None, run=None):
 
 
 def evaluate_seeds(model_class, model_paths, data, split="validation", output_dir=None,
-                   algorithm="Agent", group=None, log_to_wandb=False):
+                   algorithm="Agent", group=None, log_to_wandb=False, include_metrics=False):
     """Évaluer chaque modèle puis résumer la variation entre graines."""
     if split not in ("validation", "test"):
         raise ValueError("Choisir validation ou test.")
@@ -394,15 +424,19 @@ def evaluate_seeds(model_class, model_paths, data, split="validation", output_di
                                           "training_run_id": path.parent.name, "split": split},
         ) if log_to_wandb else nullcontext(None))
         with context as run:
-            frame = evaluate_all(model, run_data, split, path.parent, run)
+            frame = evaluate_all(model, run_data, split, path.parent, run, include_metrics=include_metrics)
         frames.append(frame.assign(seed=seed))
 
     results = pd.concat(frames, ignore_index=True)
-    seed_scores = results.groupby("seed")[["cash", "buy_and_hold", "agent"]].mean()
+    metric_columns = [column for column in results if column.startswith("agent_")]
+    seed_scores = results.groupby("seed")[["cash", "buy_and_hold", "agent"] + metric_columns].mean()
     summary = results.groupby("asset", sort=False).agg(
         cash=("cash", "mean"), buy_and_hold=("buy_and_hold", "mean"),
         agent=("agent", "mean"), agent_std=("agent", "std"),
     ).reset_index()
+    if metric_columns:
+        means = results.groupby("asset", sort=False)[metric_columns].mean().reset_index()
+        summary = summary.merge(means, on="asset", validate="one_to_one")
     if output_dir is not None:
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)

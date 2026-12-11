@@ -1,6 +1,6 @@
 # Trading multi-actifs
 
-Trois configurations SAC sont prévues sur les neuf actifs du cours, chacune entraînée avec les graines 0, 1 et 2. Chaque modèle choisit une proportion d’actif entre 0 et 1, avec un capital initial de 1 000 et les frais imposés. Chaque actif est ensuite évalué séparément, face à cash et Buy and Hold. Le notebook du second algorithme utilise la même préparation et la même évaluation.
+Trois configurations SAC ont été entraînées et évaluées sur les neuf actifs du cours, chacune avec les graines 0, 1 et 2. Chaque modèle choisit une proportion d’actif entre 0 et 1, avec un capital initial de 1 000 et les frais imposés. Chaque actif est ensuite évalué séparément, face à cash et Buy and Hold. Le notebook du second algorithme utilise la même préparation et la même évaluation.
 
 ## Installation
 
@@ -17,7 +17,9 @@ Dans VS Code, ouvrir `Projet.ipynb` et sélectionner le noyau `.venv`. Placer le
 ## Organisation
 
 - `trading_common.py` : features, découpage, normalisation, environnements, récompense et évaluation.
-- `Projet.ipynb` : configuration, entraînement et évaluations de SAC.
+- `Projet.ipynb` : première comparaison SAC, trois configurations sur trois graines.
+- `Experiences_SAC.ipynb` : campagne exploratoire de 24 configurations et confirmation des deux meilleures.
+- `sac_experiments.py` : catalogue, entraînements, reprise et rapport de cette campagne.
 - `Autre_algo.ipynb` : notebook de départ pour le second algorithme.
 - `Example-projet.ipynb` : exemple de l’enseignant.
 - `requirements.txt` : versions des dépendances.
@@ -66,13 +68,13 @@ SAC part de `SAC_CONFIG` dans le notebook. Les trois variantes de `SAC_TRIALS` s
 | `lr3e-4` | 0,0003 | 0,99 |
 | `gamma0995` | 0,0001 | 0,995 |
 
-Chaque variante change un seul réglage par rapport au point de départ. Elles sont proposées pour la prochaine campagne, pas présentées comme déjà évaluées. Les autres paramètres restent identiques. PPO peut utiliser ses propres hyperparamètres, avec trois configurations distinctes à définir dans `Autre_algo.ipynb`.
+Chaque variante change un seul réglage par rapport au point de départ. La campagne `sac-search-c4f98f2c` a évalué ces trois configurations sur leurs trois graines. Les autres paramètres restent identiques. PPO peut utiliser ses propres hyperparamètres, avec trois configurations distinctes à définir dans `Autre_algo.ipynb`.
 
 Les deux algorithmes utilisent les mêmes données, features, normalisation, périodes, récompense, frais, limites de position, seuil d’exécution et trois graines. Le même budget de recherche est un critère d’équité ; il ne rend pas les coûts de calcul ni les mises à jour internes identiques. Les trois graines répètent un réglage et ne comptent pas comme trois configurations différentes.
 
 Pour choisir un réglage, on calcule la moyenne des neuf capitaux finaux pour chaque graine, puis la moyenne et l’écart-type des trois scores obtenus. Le classement sélectionne la meilleure moyenne de validation, avec l’écart-type comme départage des égalités. La configuration retenue est commune aux neuf actifs ; on ne choisit pas la meilleure graine ni une configuration par actif. `comparison_validation.csv` conserve ce classement.
 
-`RUN_TEST = False` reste la valeur par défaut. Une fois les choix figés, le test ne porte que sur les trois modèles de la configuration retenue pour chaque algorithme. Les tableaux historiques ci-dessous restent ceux du premier essai à une seule graine ; les nouveaux entraînements restent à exécuter.
+`RUN_TEST = False` reste la valeur par défaut. Une fois les choix figés, le test ne porte que sur les trois modèles de la configuration retenue pour chaque algorithme. Les tableaux historiques ci-dessous restent ceux du premier essai à une seule graine ; les résultats plus récents et les nouvelles expériences sont détaillés dans `experiences_sac.md`.
 
 ## Horizons et limites des scores
 
@@ -97,6 +99,24 @@ Le score global donne le même poids aux neuf actifs. C’est une moyenne de ren
 Le test observé va du 6/7 août au 28/29 août 2025, soit environ 22 à 23 jours. Ce résultat décrit une courte période et ne suffit pas à établir une performance durable. Trois graines mesurent la variation de l’apprentissage sur les mêmes périodes, pas la robustesse à d’autres régimes de marché. Le test du premier essai SAC a déjà été consulté pendant le développement ; ce point doit aussi être indiqué dans le rapport. Les dates restent figées pour les prochaines comparaisons.
 
 Les périodes exactes, leurs observations et leur durée calendaire sont affichées dans les notebooks et enregistrées dans la configuration WandB.
+
+## Résultats récents et prochaines expériences
+
+La campagne `sac-search-c4f98f2c` donne -3,28 % pour `lr3e-4`, -5,28 % pour `lr1e-4` et -6,34 % pour `gamma0995`, en moyenne sur les neuf actifs et les trois graines. Le meilleur réglage actuel reste inférieur à cash.
+
+Un contrôle local, le 10 décembre 2026, rejoue les trois modèles `lr3e-4` sur la validation avec des seuils de rééquilibrage différents : -3,28 % à 0,05 ; -1,17 % à 0,10 ; +1,23 % à 0,20. À 0,20, les trois scores par graine sont +4,16 %, +0,80 % et -1,29 %. Les poids des modèles restent figés et le test final n’est pas évalué. Un réentraînement dans ces conditions reste à tester ; Buy and Hold atteint +25,62 % sur la même validation.
+
+Le plan [Expériences SAC](experiences_sac.md) propose les essais d’entropie, d’horizon, d’amorçage, d’architecture et de taille de batch, avec une hypothèse par modification et une estimation de calcul fondée sur les durées des runs. Les fichiers de diagnostic sont dans `outputs/sac-diagnostic-20261210/`. Ces nouvelles recherches sont exploratoires ; leurs budgets seront distingués de la première comparaison SAC/PPO.
+
+## Campagne SAC élargie
+
+Ouvrir `Experiences_SAC.ipynb` pour tester les **24 configurations**, dont plusieurs croisements et des pénalités sur les pertes. Le catalogue garde les graines 0, 1, 2 et les neuf actifs.
+
+Le tri utilise 50 000 transitions par graine ; les deux meilleurs réglages sont ensuite réentraînés à 200 000 transitions, soit **78 entraînements et 4,8 millions de transitions** au maximum prévu. L’extrapolation des durées précédentes donne 2 h 47 de calcul, avant les évaluations et variations de charge. Le budget de lancement est fixé à 3 h 30 par exécution ; le modèle en cours se termine. La campagne reprend les modèles déjà sauvegardés quand la cellule est relancée avec le même dossier.
+
+Les résultats et le compte rendu sont enregistrés dans `outputs/sac-large-20261210/`. Les tableaux ajoutent frais, transactions, exposition et drawdown. Le classement attend les trois graines d’une configuration. `RUN_TEST = False` reste le défaut ; le test est réservé au meilleur réglage après les deux confirmations.
+
+Les variantes qui pénalisent davantage les récompenses négatives modifient l’apprentissage, mais le score reste le rendement net du portefeuille. Cette recherche supplémentaire doit être distinguée de la première comparaison SAC/PPO et de son budget. Le [plan détaillé](experiences_sac.md) précise les hypothèses, les limites et la reprise.
 
 ## Réglages du premier essai
 
@@ -151,7 +171,7 @@ Chaque configuration a un `group` commun à ses trois entraînements et à leurs
 
 Run d’entraînement : [k5p4gl97](https://forge.coreweave.com/wandb/2vzh54v4bm-cpe-lyon-formation-continue/gold-trading-rl/runs/k5p4gl97).
 
-## Résultats de validation
+## Premier SAC multi-actifs : validation à une graine
 
 | Actif | Cash | Buy and Hold | SAC |
 | --- | ---: | ---: | ---: |
@@ -166,7 +186,7 @@ Run d’entraînement : [k5p4gl97](https://forge.coreweave.com/wandb/2vzh54v4bm-
 | STOXX50 | 1000.00 | 1073.33 | 985.29 |
 | **Moyenne** | **1000.00** | **1256.17** | **944.80** |
 
-## Résultats du premier test
+## Premier SAC multi-actifs : test à une graine
 
 | Actif | Cash | Buy and Hold | SAC |
 | --- | ---: | ---: | ---: |
@@ -183,7 +203,7 @@ Run d’entraînement : [k5p4gl97](https://forge.coreweave.com/wandb/2vzh54v4bm-
 
 Les scores sont des simulations indépendantes en base 1 000. Leur moyenne n’est pas un portefeuille combiné ni une conversion entre monnaies. Ce premier essai utilise une seule graine ; les essais suivants seront comparés sur la validation.
 
-Modèle et sorties : `models/k5p4gl97/`. Les sorties exécutées avant l’extraction sont dans `archives/Projet_before_shared_module.ipynb`. Le notebook actif repart sans sorties. Le modèle Gold et ses résultats précédents sont conservés.
+Modèle et sorties : `models/k5p4gl97/`. Les sorties exécutées avant l’extraction sont dans `archives/Projet_before_shared_module.ipynb`. Le notebook actif a depuis été exécuté pour la campagne à trois configurations. Le modèle Gold et ses résultats précédents sont conservés.
 
 L’extraction du code commun a été vérifiée : mêmes features et données normalisées sur les neuf actifs, mêmes scores de validation avec le modèle sauvegardé. Un entraînement local court vérifie les appels du notebook ; il ne remplace pas l’essai de 100 000 transitions et ne produit pas de nouveau score de référence.
 
