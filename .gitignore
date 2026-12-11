@@ -21,3 +21,6 @@ outputs/
 *.pt
 *.pth
 *.zip
+
+# Épisodes exportés pour le renderer
+render_logs/

@@ -12,6 +12,7 @@ import gym_trading_env  # Enregistre les environnements du cours.
 import numpy as np
 import pandas as pd
 from stable_baselines3.common.monitor import Monitor
+from trailing_stop import TradingRules
 
 WANDB_ENTITY = "2vzh54v4bm-cpe-lyon-formation-continue"
 WANDB_PROJECT = "gold-trading-rl"
@@ -30,6 +31,19 @@ class TradingConfig:
     portfolio_initial_value: float = 1000.0
     trading_fees: float = 0.1 / 100
     borrow_interest_rate: float = 0.02 / 100 / 24
+
+    decision_interval: int = 1
+    trailing_stop_pct: float = 0.0
+    trailing_activation_pct: float = 0.03
+    stop_cooldown_bars: int = 0
+    observe_risk: bool = False
+
+    def __post_init__(self):
+        if (not isinstance(self.decision_interval, int) or not isinstance(self.stop_cooldown_bars, int)
+                or self.decision_interval < 1 or self.stop_cooldown_bars < 0):
+            raise ValueError("Intervalle positif et délai de réentrée non négatif attendus.")
+        if not 0 <= self.trailing_stop_pct < 1 or self.trailing_activation_pct < 0:
+            raise ValueError("Seuils de stop suiveur invalides.")
 
     def env_kwargs(self):
         return {
@@ -73,6 +87,9 @@ class PreparedData:
         return {**asdict(self.config), "assets": self.assets,
                 "features": self.features, "test_end": str(self.test_end),
                 "asset_weighting": "equal", "periods": self.periods().to_dict("records"),
+                "risk_observations": (["entry_return", "drawdown_since_entry_peak", "stop_armed",
+                                       "cooldown_fraction", "decision_phase"] if self.config.observe_risk else []),
+                "trading_rules_sha256": hashlib.sha256(Path(__file__).with_name("trailing_stop.py").read_bytes()).hexdigest(),
                 "shared_module_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
 
 
@@ -241,7 +258,7 @@ def prepare_data(data_dir="data", config=None, normalization_path=None):
         mean, std = pd.Series(saved["mean"]), pd.Series(saved["std"])
         if list(mean.index) != features or list(std.index) != features:
             raise ValueError("Normalisation incompatible avec les features.")
-        if "config" in saved and saved["config"] != asdict(config):
+        if "config" in saved and asdict(TradingConfig(**saved["config"])) != asdict(config):
             raise ValueError("Le protocole diffère de celui du modèle sauvegardé.")
 
     for split, datasets in splits.items():
@@ -283,12 +300,21 @@ class RebalanceThreshold(gym.ActionWrapper):
         return target if abs(target - current) >= self.threshold else None
 
 
+def apply_trading_rules(env, config):
+    env = RebalanceThreshold(env, config.rebalance_threshold)
+    if config.decision_interval > 1 or config.trailing_stop_pct > 0 or config.observe_risk:
+        env = TradingRules(env, config)
+    return env
+
+
 def create_env(frame, name, config=None, use_threshold=False):
     config = config or TradingConfig()
     env = gym.make("TradingEnv", df=frame.copy(), name=name,
                    reward_function=partial(portfolio_reward, scale=config.reward_scale),
                    **config.env_kwargs())
-    return RebalanceThreshold(env, config.rebalance_threshold) if use_threshold else env
+    if not use_threshold:
+        return env
+    return apply_trading_rules(env, config)
 
 
 def create_training_env(data, train_dir, reward_function=None):
@@ -305,7 +331,7 @@ def create_training_env(data, train_dir, reward_function=None):
                    max_episode_duration=config.episode_bars,
                    reward_function=reward_function or partial(portfolio_reward, scale=config.reward_scale),
                    **config.env_kwargs())
-    return Monitor(RebalanceThreshold(env, config.rebalance_threshold))
+    return Monitor(apply_trading_rules(env, config))
 
 
 def evaluate_strategy(model, frame, strategy, config=None, return_metrics=False):
@@ -315,6 +341,7 @@ def evaluate_strategy(model, frame, strategy, config=None, return_metrics=False)
         raise ValueError(f"Stratégie inconnue : {strategy}")
     env = create_env(frame, strategy, config, use_threshold=(strategy == "agent"))
     fees, exposures = [], []
+    stop_exits = 0
     if return_metrics:
         base, trade = env.unwrapped, env.unwrapped._trade
 
@@ -341,11 +368,13 @@ def evaluate_strategy(model, frame, strategy, config=None, return_metrics=False)
                 action, _ = model.predict(obs, deterministic=True)
             obs, _, terminated, truncated, info = env.step(action)
             values.append(float(info["portfolio_valuation"]))
+            stop_exits += int(info.get("stop_triggered", False))
             done = terminated or truncated
             step += 1
         if return_metrics:
             curve = np.asarray(values)
             return values, {
+                "agent_stop_exits": stop_exits,
                 "agent_fees": sum(fees),
                 "agent_trades": int(np.count_nonzero(np.asarray(fees) > 1e-9)),
                 "agent_exposure": float(np.mean(exposures)),

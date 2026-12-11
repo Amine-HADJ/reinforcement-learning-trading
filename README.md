@@ -14,12 +14,63 @@ python -m pip install -r requirements.txt
 
 Dans VS Code, ouvrir `Projet.ipynb` et sélectionner le noyau `.venv`. Placer les neuf fichiers du cours dans `data/`, puis exécuter les cellules dans l’ordre.
 
+## Observer le comportement du SAC
+
+Depuis le dossier `Projet`, avec `.venv` activé :
+
+```bash
+python export_render.py
+python render_agent.py
+```
+
+Ouvrir http://127.0.0.1:5001 et choisir un épisode dans la liste. Le renderer affiche le prix, le volume, la valeur du portefeuille, la position cible et les récompenses cumulées.
+
+L’export rejoue le meilleur modèle confirmé sur la validation, pour les neuf actifs et la graine 0. Pour changer la graine ou choisir un seul actif, modifier `SEED` et `ASSET` en haut de `export_render.py`. Les épisodes sont sauvegardés dans `render_logs/`. Le chargement des graphiques du renderer utilise Internet.
+
+Le serveur tourne dans un script séparé, comme dans la documentation du cours. Les modèles et les résultats d’entraînement restent inchangés. Arrêter le serveur avec Ctrl+C dans son terminal.
+
+## Décisions espacées et stop suiveur
+
+La campagne de 24 configurations est terminée : le meilleur SAC confirmé atteint **+3,99 %** en moyenne sur la validation, contre **+25,62 %** pour Buy and Hold. Sur le test déjà exécuté, il atteint **+0,54 %**, contre **+3,45 %** pour Buy and Hold. Les scores moyens masquent des actifs perdants, dont l’or à **−2,67 %** en validation. Il reste donc à améliorer les décisions et les coûts.
+
+Avec ces mêmes modèles figés et les trois graines, espacer les décisions sur la validation donne :
+
+| Décision toutes les… | Rendement moyen | Frais moyens | Transactions moyennes | Drawdown moyen par actif |
+| --- | ---: | ---: | ---: | ---: |
+| 1 bougie | +3,99 % | 41,47 | 94,78 | 7,03 % |
+| 4 bougies | +5,92 % | 18,99 | 40,96 | 6,11 % |
+| 8 bougies | +7,06 % | 11,84 | 25,15 | 5,91 % |
+
+Ces chiffres sont des rejeux de validation, pas des résultats de nouveaux entraînements. Les détails sont dans `outputs/sac-cadence-diagnostic-20261211/`.
+
+Ouvrir **`SAC_Stop_Suiveur.ipynb`** pour entraîner les nouveaux essais. Il reprend le meilleur réglage SAC (`learning_rate=3e-4`, `gamma=0.99`, `ent_coef="auto_0.01"`, réseau 256/256, seuil de rééquilibrage de 30 points), puis compare deux témoins et quatre variantes avec stop. Les positions restent entre 0 et 100 % investis. L’objectif de +50 % reste à vérifier ; le stop ne crée pas à lui seul un avantage sur le marché.
+
+| Réglage de `TradingConfig` | Rôle | Exemple |
+| --- | --- | ---: |
+| `decision_interval` | Nombre de bougies entre les décisions de l’agent | `8` |
+| `trailing_activation_pct` | Hausse depuis l’entrée qui active le stop | `0.03` |
+| `trailing_stop_pct` | Recul autorisé depuis le plus haut des clôtures ; `0` désactive le stop | `0.02` |
+| `stop_cooldown_bars` | Attente après une sortie avant une nouvelle entrée | `8` |
+| `observe_risk` | Ajouter cinq observations sur la position et le stop | `True` |
+
+Exemple : entrée à 100, activation après +3 %, sommet à 110 : le stop monte à 107,80 avec un recul autorisé de 2 %. Il ne redescend pas pendant la position. Le prix d’entrée est une moyenne pondérée lors des renforts ; les ventes partielles conservent le plus haut. Le stop est vérifié à chaque bougie, même si les décisions sont espacées. Sa sortie contourne le seuil minimal de rééquilibrage.
+
+La simulation observe les clôtures : un franchissement entraîne une vente au prix alors observé, avec les frais habituels. Elle ne suppose pas une exécution parfaite au niveau du stop et n’utilise pas les extrêmes d’une bougie future. Le stop peut donc rendre moins que le gain affiché à son activation, notamment après un gap.
+
+Avec `observe_risk=True`, cinq observations s’ajoutent aux 13 existantes : gain depuis l’entrée, recul depuis le plus haut, activation, délai de réentrée et phase de décision. Les nouveaux modèles doivent être réentraînés. Les anciens modèles conservent leurs 13 observations et leurs résultats avec la configuration sauvegardée.
+
+La campagne utilise un **nouveau dossier** `outputs/sac-risk-20261211` et les graines 0, 1, 2. Le code et les règles font partie de l’empreinte de reprise : la campagne historique reste consultable dans ses CSV. Les nouveaux entraînements enregistrent aussi le nombre de sorties par stop dans les résultats. Aucun nouvel entraînement long n’est lancé automatiquement et le test ne sert pas au réglage.
+
+Pour le rendu, changer `CAMPAIGN_DIR` dans `export_render.py` après confirmation. La ligne orange affiche le stop des nouveaux épisodes ; les anciens épisodes n’en contiennent pas.
+
 ## Organisation
 
 - `trading_common.py` : features, découpage, normalisation, environnements, récompense et évaluation.
 - `Projet.ipynb` : première comparaison SAC, trois configurations sur trois graines.
 - `Experiences_SAC.ipynb` : campagne exploratoire de 24 configurations et confirmation des deux meilleures.
 - `sac_experiments.py` : catalogue, entraînements, reprise et rapport de cette campagne.
+- `SAC_Stop_Suiveur.ipynb` : six essais sur la fréquence des décisions et la protection des gains.
+- `trailing_stop.py` : règles d’exécution et état du stop, communs à l’entraînement et à l’évaluation.
 - `Autre_algo.ipynb` : notebook de départ pour le second algorithme.
 - `Example-projet.ipynb` : exemple de l’enseignant.
 - `requirements.txt` : versions des dépendances.
@@ -226,6 +277,8 @@ Ces contrôles sont locaux, sur la validation uniquement. Ils ne réentraînent 
 La somme des récompenses divisée par 100 correspond bien au logarithme du rapport des valeurs finale et initiale : aucune erreur de calcul de récompense n’a été observée. La réduction des frais est la première piste mesurée ; le budget d’apprentissage, l’entropie et gamma restent des hypothèses à comparer. Les prochains essais utiliseront la validation, avec `RUN_TEST = False`.
 
 ## Sources
+
+- [Stop et stop suiveur : fonctionnement et limites d’exécution (SEC)](https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins-15).
 
 - `index.pdf` et `Example-projet.ipynb`, fournis par Rémy Chaput.
 - [SAC - Stable-Baselines3](https://stable-baselines3.readthedocs.io/en/master/modules/sac.html).

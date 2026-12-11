@@ -119,6 +119,8 @@ def _ranking(folder, entries, capital):
     for name, frame in scores.items():
         result.loc[name, "graines_positives"] = int((frame.agent > capital).sum())
         result.loc[name, "frais_moyens"] = frame.agent_fees.mean()
+        if "agent_stop_exits" in frame:
+            result.loc[name, "stops_suiveurs_moyens"] = frame.agent_stop_exits.mean()
         result.loc[name, "transactions_moyennes"] = frame.agent_trades.mean()
         result.loc[name, "exposition_moyenne_pct"] = 100 * frame.agent_exposure.mean()
         result.loc[name, "drawdown_moyen_par_actif_pct"] = frame.agent_max_drawdown_pct.mean()
@@ -177,6 +179,7 @@ def run_campaign(campaign_dir="outputs/sac-large-20261210", data_dir="data", *,
                 "screen_steps": screen_steps, "confirm_steps": confirm_steps, "top_k": top_k,
                 "dataset": dataset_signature,
                 "shared_module": data.metadata()["shared_module_sha256"],
+                "trading_rules": data.metadata()["trading_rules_sha256"],
                 "runner": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
     signature = common.configuration_id(settings)
     folder = Path(campaign_dir)
@@ -287,6 +290,8 @@ def evaluate_final_test(campaign_dir="outputs/sac-large-20261210", data_dir="dat
     data = common.prepare_data(data_dir, config)
     if data.metadata()["shared_module_sha256"] != state["settings"]["shared_module"]:
         raise ValueError("Le module commun a changé depuis cette campagne.")
+    if data.metadata()["trading_rules_sha256"] != state["settings"].get("trading_rules"):
+        raise ValueError("Les règles de trading ont changé depuis cette campagne.")
     entry = state["stages"]["confirm"][name]
     return common.evaluate_seeds(SAC, entry["models"], data, "test", folder / "test",
                                  algorithm="SAC", group=entry["group"], log_to_wandb=log_to_wandb,
