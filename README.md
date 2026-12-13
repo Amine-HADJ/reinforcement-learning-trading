@@ -12,20 +12,20 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Dans VS Code, ouvrir `Projet.ipynb` et sélectionner le noyau `.venv`. Placer les neuf fichiers du cours dans `data/`, puis exécuter les cellules dans l’ordre.
+Dans VS Code, ouvrir `sac_1_comparaison.ipynb` et sélectionner le noyau `.venv`. Placer les neuf fichiers du cours dans `data/`, puis exécuter les cellules dans l’ordre.
 
 ## Observer le comportement du SAC
 
 Depuis le dossier `Projet`, avec `.venv` activé :
 
 ```bash
-python export_render.py
-python render_agent.py
+python render_sac_export.py
+python render_sac_server.py
 ```
 
 Ouvrir http://127.0.0.1:5001 et choisir un épisode dans la liste. Le renderer affiche le prix, le volume, la valeur du portefeuille, la position cible et les récompenses cumulées.
 
-L’export rejoue le meilleur modèle confirmé sur la validation, pour les neuf actifs et la graine 0. Pour changer la graine ou choisir un seul actif, modifier `SEED` et `ASSET` en haut de `export_render.py`. Les épisodes sont sauvegardés dans `render_logs/`. Le chargement des graphiques du renderer utilise Internet.
+L’export rejoue le meilleur modèle confirmé sur la validation, pour les neuf actifs et la graine 0. Pour changer la graine ou choisir un seul actif, modifier `SEED` et `ASSET` en haut de `render_sac_export.py`. Les épisodes sont sauvegardés dans `render_logs/`. Le chargement des graphiques du renderer utilise Internet.
 
 Le serveur tourne dans un script séparé, comme dans la documentation du cours. Les modèles et les résultats d’entraînement restent inchangés. Arrêter le serveur avec Ctrl+C dans son terminal.
 
@@ -43,7 +43,7 @@ Avec ces mêmes modèles figés et les trois graines, espacer les décisions sur
 
 Ces chiffres sont des rejeux de validation, pas des résultats de nouveaux entraînements. Les détails sont dans `outputs/sac-cadence-diagnostic-20261211/`.
 
-La campagne de **`SAC_Stop_Suiveur.ipynb` est terminée** : six configurations à 50 000 transitions par graine, puis deux confirmations à 200 000. Avec les graines 0, 1 et 2, cela représente 24 modèles et 2,1 millions de transitions.
+La campagne de **`sac_3_stop_suiveur_final.ipynb` est terminée** : six configurations à 50 000 transitions par graine, puis deux confirmations à 200 000. Avec les graines 0, 1 et 2, cela représente 24 modèles et 2,1 millions de transitions.
 
 À 50 000 transitions, le témoin sans stop passe de **+0,79 %** avec une décision par bougie à **+6,29 %** toutes les huit bougies. Le stop de 2 % activé après +3 % atteint **+7,52 %** au même budget.
 
@@ -71,17 +71,17 @@ Avec `observe_risk=True`, cinq observations s’ajoutent aux 13 existantes : gai
 
 La campagne utilise un **nouveau dossier** `outputs/sac-risk-20261211` et les graines 0, 1, 2. Le code et les règles font partie de l’empreinte de reprise : la campagne historique reste consultable dans ses CSV. Les nouveaux entraînements enregistrent aussi le nombre de sorties par stop dans les résultats. Aucun nouvel entraînement long n’est lancé automatiquement et le test ne sert pas au réglage.
 
-Pour le rendu, changer `CAMPAIGN_DIR` dans `export_render.py` après confirmation. La ligne orange affiche le stop des nouveaux épisodes ; les anciens épisodes n’en contiennent pas.
+Pour le rendu, changer `CAMPAIGN_DIR` dans `render_sac_export.py` après confirmation. La ligne orange affiche le stop des nouveaux épisodes ; les anciens épisodes n’en contiennent pas.
 
 ## Organisation
 
 - `trading_common.py` : features, découpage, normalisation, environnements, récompense et évaluation.
-- `Projet.ipynb` : première comparaison SAC, trois configurations sur trois graines.
-- `Experiences_SAC.ipynb` : campagne exploratoire de 24 configurations et confirmation des deux meilleures.
+- `sac_1_comparaison.ipynb` : première comparaison SAC, trois configurations sur trois graines.
+- `sac_2_campagne_24_configs.ipynb` : campagne exploratoire de 24 configurations et confirmation des deux meilleures.
 - `sac_experiments.py` : catalogue, entraînements, reprise et rapport de cette campagne.
-- `SAC_Stop_Suiveur.ipynb` : six essais sur la fréquence des décisions et la protection des gains.
+- `sac_3_stop_suiveur_final.ipynb` : six essais sur la fréquence des décisions et la protection des gains.
 - `trailing_stop.py` : règles d’exécution et état du stop, communs à l’entraînement et à l’évaluation.
-- `Autre_algo.ipynb` : notebook de départ pour le second algorithme.
+- `ppo_1_base.ipynb` : notebook de départ pour le second algorithme.
 - `Example-projet.ipynb` : exemple de l’enseignant.
 - `requirements.txt` : versions des dépendances.
 - `outputs/sac/train/<configuration>/seed-*/` et `outputs/autre_algo/train/<configuration>/seed-*/` : caches d’entraînement séparés.
@@ -105,7 +105,7 @@ Les deux notebooks importent `trading_common.py`. Les fonctions communes ne sont
 
 `TradingConfig()` charge le protocole commun. Les dates, les frais, le seuil et la récompense se changent dans le module. Les hyperparamètres d’apprentissage restent dans le notebook de chaque algorithme.
 
-Dans `Autre_algo.ipynb`, importer la classe choisie, renseigner `MODEL_CLASS`, `ALGORITHM`, `ALGO_CONFIG` et les trois variantes de `ALGO_TRIALS`, puis exécuter les cellules. Les variantes sont à compléter par ton collègue pour PPO. La classe doit accepter des actions continues et proposer `predict(obs, deterministic=True)`, comme les algorithmes Stable-Baselines3. Tant que la classe n’est pas choisie, aucun entraînement n’est lancé.
+Dans `ppo_1_base.ipynb`, importer la classe choisie, renseigner `MODEL_CLASS`, `ALGORITHM`, `ALGO_CONFIG` et les trois variantes de `ALGO_TRIALS`, puis exécuter les cellules. Les variantes sont à compléter par ton collègue pour PPO. La classe doit accepter des actions continues et proposer `predict(obs, deterministic=True)`, comme les algorithmes Stable-Baselines3. Tant que la classe n’est pas choisie, aucun entraînement n’est lancé.
 
 Après une modification du module, redémarrer les noyaux des deux notebooks. Garder la même configuration commune pour comparer les algorithmes. WandB enregistre aussi l’empreinte du fichier partagé utilisé. Les CSV des nouveaux essais ont une colonne `agent`, qui désigne l’algorithme du run.
 
@@ -129,7 +129,7 @@ SAC part de `SAC_CONFIG` dans le notebook. Les trois variantes de `SAC_TRIALS` s
 | `lr3e-4` | 0,0003 | 0,99 |
 | `gamma0995` | 0,0001 | 0,995 |
 
-Chaque variante change un seul réglage par rapport au point de départ. La campagne `sac-search-c4f98f2c` a évalué ces trois configurations sur leurs trois graines. Les autres paramètres restent identiques. PPO peut utiliser ses propres hyperparamètres, avec trois configurations distinctes à définir dans `Autre_algo.ipynb`.
+Chaque variante change un seul réglage par rapport au point de départ. La campagne `sac-search-c4f98f2c` a évalué ces trois configurations sur leurs trois graines. Les autres paramètres restent identiques. PPO peut utiliser ses propres hyperparamètres, avec trois configurations distinctes à définir dans `ppo_1_base.ipynb`.
 
 Les deux algorithmes utilisent les mêmes données, features, normalisation, périodes, récompense, frais, limites de position, seuil d’exécution et trois graines. Le même budget de recherche est un critère d’équité ; il ne rend pas les coûts de calcul ni les mises à jour internes identiques. Les trois graines répètent un réglage et ne comptent pas comme trois configurations différentes.
 
@@ -171,7 +171,7 @@ Le plan [Expériences SAC](experiences_sac.md) propose les essais d’entropie, 
 
 ## Campagne SAC élargie
 
-Ouvrir `Experiences_SAC.ipynb` pour tester les **24 configurations**, dont plusieurs croisements et des pénalités sur les pertes. Le catalogue garde les graines 0, 1, 2 et les neuf actifs.
+Ouvrir `sac_2_campagne_24_configs.ipynb` pour tester les **24 configurations**, dont plusieurs croisements et des pénalités sur les pertes. Le catalogue garde les graines 0, 1, 2 et les neuf actifs.
 
 Le tri utilise 50 000 transitions par graine ; les deux meilleurs réglages sont ensuite réentraînés à 200 000 transitions, soit **78 entraînements et 4,8 millions de transitions** au maximum prévu. L’extrapolation des durées précédentes donne 2 h 47 de calcul, avant les évaluations et variations de charge. Le budget de lancement est fixé à 3 h 30 par exécution ; le modèle en cours se termine. La campagne reprend les modèles déjà sauvegardés quand la cellule est relancée avec le même dossier.
 
@@ -181,7 +181,7 @@ Les variantes qui pénalisent davantage les récompenses négatives modifient l�
 
 ## Réglages du premier essai
 
-Les hyperparamètres SAC et le budget se modifient dans la cellule **Configuration** de `Projet.ipynb`. Le protocole commun vient de `TradingConfig` dans `trading_common.py`.
+Les hyperparamètres SAC et le budget se modifient dans la cellule **Configuration** de `sac_1_comparaison.ipynb`. Le protocole commun vient de `TradingConfig` dans `trading_common.py`.
 
 | Réglage | Valeur |
 | --- | --- |

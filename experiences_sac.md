@@ -36,7 +36,7 @@ Traces : `outputs/sac-diagnostic-20261210/validation-diagnostics.csv`, `validati
 
 ## Campagne élargie : 24 configurations
 
-Le notebook `Experiences_SAC.ipynb` lance la nouvelle campagne. Le catalogue est défini dans `sac_experiments.py` ; les features, les périodes et l’évaluation restent dans `trading_common.py`.
+Le notebook `sac_2_campagne_24_configs.ipynb` lance la nouvelle campagne. Le catalogue est défini dans `sac_experiments.py` ; les features, les périodes et l’évaluation restent dans `trading_common.py`.
 
 Le point de départ est `learning_rate=3e-4`, `gamma=0.99`, un réseau [256, 256], un batch de 256 et un seuil de 0,20. Les frais restent ceux du sujet. Le seuil 0,20 est un choix expérimental issu du diagnostic ; ses effets après réentraînement restent à mesurer.
 
@@ -90,7 +90,7 @@ La somme des récompenses n’a plus la même échelle ni la même signification
 
 ## Utilisation dans VS Code
 
-Ouvrir `Experiences_SAC.ipynb`, choisir `.venv` et exécuter les cellules dans l’ordre. Le dossier par défaut est `outputs/sac-large-20261210/`. Le catalogue et les durées sont visibles avant la cellule d’entraînement.
+Ouvrir `sac_2_campagne_24_configs.ipynb`, choisir `.venv` et exécuter les cellules dans l’ordre. Le dossier par défaut est `outputs/sac-large-20261210/`. Le catalogue et les durées sont visibles avant la cellule d’entraînement.
 
 Chaque modèle possède ses fichiers et sa configuration. Le fichier `state.json` conserve les chemins nécessaires à la reprise. Le classement ignore les configurations qui n’ont pas encore leurs trois graines évaluées. Les rapports intermédiaires indiquent les résultats disponibles ; ils peuvent donc évoluer pendant la campagne.
 
@@ -104,7 +104,7 @@ Pour chaque réglage, garder la question, les paramètres réels, le budget rée
 
 Le rapport automatique résume les scores effectivement calculés. Il faut ensuite expliquer quelles hypothèses sont soutenues ou écartées. Un essai moins bon reste utile s’il explique l’effet d’un réglage. Une moyenne positive avec une graine négative reste un résultat instable à présenter comme tel.
 
-Les trois configurations initiales du notebook `Projet.ipynb` restent la première comparaison à budget convenu avec PPO. La nouvelle campagne est exploratoire et dépense davantage de calcul. Comparer les meilleurs agents obtenus demande de déclarer les budgets totaux réellement dépensés. Attribuer une différence au seul algorithme exige également le même environnement et la même récompense d’apprentissage ; les variantes de seuil et de pénalité doivent être signalées.
+Les trois configurations initiales du notebook `sac_1_comparaison.ipynb` restent la première comparaison à budget convenu avec PPO. La nouvelle campagne est exploratoire et dépense davantage de calcul. Comparer les meilleurs agents obtenus demande de déclarer les budgets totaux réellement dépensés. Attribuer une différence au seul algorithme exige également le même environnement et la même récompense d’apprentissage ; les variantes de seuil et de pénalité doivent être signalées.
 
 Multiplier les essais augmente le risque de retenir par hasard un bon score sur cette validation. Les trois graines mesurent la variation de l’apprentissage sur les mêmes marchés. Elles ne démontrent pas la robustesse à d’autres périodes. Le test reste court et a déjà été consulté lors du premier essai historique.
 

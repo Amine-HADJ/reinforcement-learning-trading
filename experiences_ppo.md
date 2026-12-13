@@ -8,9 +8,9 @@ Protocole commun à toutes les expériences, repris de `trading_common.py` : mê
 
 | Expérience | Notebook | Seuil | Budget par entraînement | Meilleure configuration | Validation | Référence SAC (mêmes règles) |
 |---|---|---:|---:|---|---:|---:|
-| 1. Premier PPO | `Autre_algo.ipynb` | 0,05 | 100 000 | `lr1e-4` | 1 024,38 | 967,18 (`lr3e-4`, `projet.ipynb`) |
-| 2. PPO-sym, étape 1 | `PPO_actions_symetriques.ipynb` | 0,05 | 100 000 | `lr1e-4` | **1 060,14** | 967,18 (`lr3e-4`, `projet.ipynb`) |
-| 3. PPO-sym, étape 2 | `PPO_sym_seuil30.ipynb` | 0,30 | 200 000 | `ent0.01` | **1 126,18** | 1 039,95 (`croise_seuil30_auto`, `Experiences_SAC.ipynb`) |
+| 1. Premier PPO | `ppo_1_base.ipynb` | 0,05 | 100 000 | `lr1e-4` | 1 024,38 | 967,18 (`lr3e-4`, `sac_1_comparaison.ipynb`) |
+| 2. PPO-sym, étape 1 | `ppo_2_symetrique.ipynb` | 0,05 | 100 000 | `lr1e-4` | **1 060,14** | 967,18 (`lr3e-4`, `sac_1_comparaison.ipynb`) |
+| 3. PPO-sym, étape 2 | `ppo_3_symetrique_seuil30_final.ipynb` | 0,30 | 200 000 | `ent0.01` | **1 126,18** | 1 039,95 (`croise_seuil30_auto`, `sac_2_campagne_24_configs.ipynb`) |
 
 Buy and Hold atteint 1 256,17 (+25,62 %) sur la validation, cash 1 000. Aucun agent ne bat Buy and Hold en moyenne.
 
@@ -129,7 +129,7 @@ Les trois configurations PPO font mieux que SAC.
 
 ## Test final — PPO-sym, seuil 0,30, `ent0.01`
 
-Évaluation unique sur le test (06/08/2025 → 29/08/2025, 113 à 547 bougies selon l’actif), sans réentraînement, avec les trois modèles retenus sur la validation. Section 7 de `PPO_sym_seuil30.ipynb`, runs WandB `ppo-sym-ent0.01-e2e40403-test-seed-0/1/2`.
+Évaluation unique sur le test (06/08/2025 → 29/08/2025, 113 à 547 bougies selon l’actif), sans réentraînement, avec les trois modèles retenus sur la validation. Section 6 de `ppo_3_symetrique_seuil30_final.ipynb`, runs WandB `ppo-sym-ent0.01-e2e40403-test-seed-0/1/2`.
 
 | | Graine 0 | Graine 1 | Graine 2 | Moyenne |
 |---|---:|---:|---:|---:|
@@ -164,7 +164,7 @@ Les trois configurations PPO font mieux que SAC.
 - **Étape 1** (PPO-sym contre SAC officiel) : mêmes règles, même budget par entraînement, même nombre de configurations. Comparaison équitable.
 - **Étape 2** (PPO-sym seuil 0,30 contre `croise_seuil30_auto`) : mêmes règles et même budget par entraînement. SAC a été choisi parmi 24 configurations triées sur la même validation, PPO parmi 3 configurations fixées d’avance. Cet écart avantage SAC ; le résultat de PPO n’en est que plus net.
 - Les modèles SAC ont été entraînés sur macOS et les modèles PPO sous Linux (WSL) : à graine égale, les calculs ne sont pas identiques au bit près.
-- Le stop suiveur de `SAC_Stop_Suiveur.ipynb` modifie les règles de trading : ses scores ne sont pas comparables aux expériences PPO, qui n’ont pas de stop suiveur.
+- Le stop suiveur de `sac_3_stop_suiveur_final.ipynb` modifie les règles de trading : ses scores ne sont pas comparables aux expériences PPO, qui n’ont pas de stop suiveur.
 
 ## Traçabilité
 
